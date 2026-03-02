@@ -1,0 +1,112 @@
+# =============================================================================
+# Docker Compose Stack: Ollama + Open WebUI + n8n
+# Base file — CPU mode (no GPU passthrough)
+#
+# GPU usage:
+#   NVIDIA:  docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up -d
+#   AMD:     docker compose -f docker-compose.yml -f docker-compose.amd.yml up -d
+#   CPU:     docker compose up -d
+#
+# Copy .env.example to .env and set HOST_IP before starting.
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Ollama — local LLM inference server
+  # Port is NOT published to the host by default (internal only).
+  # Uncomment the `ports` block below to expose the API to the LAN.
+  # ---------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    # ports:
+    #   - "0.0.0.0:${OLLAMA_PORT:-11434}:11434"   # opt-in: expose to LAN
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - ai-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:11434/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ---------------------------------------------------------------------------
+  # Open WebUI — browser-based chat interface for Ollama
+  # Bound to 0.0.0.0 — reachable from any device on the LAN.
+  # ---------------------------------------------------------------------------
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:${OPEN_WEBUI_PORT:-3000}:8080"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+    volumes:
+      - open_webui_data:/app/backend/data
+    networks:
+      - ai-net
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # ---------------------------------------------------------------------------
+  # n8n — low-code workflow automation
+  # Bound to 0.0.0.0 — reachable from any device on the LAN.
+  # Set HOST_IP in .env to your machine's LAN IP for working webhook URLs.
+  # ---------------------------------------------------------------------------
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:${N8N_PORT:-5678}:5678"
+    environment:
+      - N8N_HOST=${N8N_HOST:-0.0.0.0}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=${N8N_PROTOCOL:-http}
+      - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678/}
+      - GENERIC_TIMEZONE=${GENERIC_TIMEZONE:-UTC}
+      - N8N_RUNNERS_ENABLED=true
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - ai-net
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+# =============================================================================
+# Named volumes — persists data across container restarts
+# =============================================================================
+volumes:
+  ollama_data:
+    name: ollama_data
+  open_webui_data:
+    name: open_webui_data
+  n8n_data:
+    name: n8n_data
+
+# =============================================================================
+# Internal bridge network — containers resolve each other by service name
+# =============================================================================
+networks:
+  ai-net:
+    name: ai-net
+    driver: bridge

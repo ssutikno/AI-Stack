@@ -1,0 +1,22 @@
+# =============================================================================
+# Compose override — NVIDIA CUDA GPU passthrough for Ollama
+#
+# Prerequisites:
+#   - NVIDIA Container Toolkit installed on the host
+#     https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html
+#   - Docker daemon configured to use the nvidia runtime
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up -d
+# =============================================================================
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -1,0 +1,24 @@
+# =============================================================================
+# Compose override — AMD ROCm GPU passthrough for Ollama
+#
+# Prerequisites:
+#   - ROCm drivers installed on the host (ROCm 5.6+ recommended)
+#     https://rocm.docs.amd.com/en/latest/deploy/linux/index.html
+#   - Current user added to the render and video groups:
+#       sudo usermod -aG render,video $USER   (then log out and back in)
+#   - Supported GPUs: RX 6000 / RX 7000 series, Radeon Pro, Instinct
+#     Full list: https://rocm.docs.amd.com/en/latest/compatibility/matrix/matrix-support-in-docker-and-virtual-machines.html
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.amd.yml up -d
+# =============================================================================
+
+services:
+  ollama:
+    image: ollama/ollama:rocm
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    group_add:
+      - render
+      - video
